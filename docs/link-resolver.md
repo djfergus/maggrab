@@ -1,7 +1,8 @@
 # link-resolver
 
 Turns a download host's page link into a direct link, solving Cloudflare Turnstile with
-[cfsolve](https://github.com/chris124567/cfsolve). Any container can use it. It runs as its own
+[2Captcha](https://2captcha.com) (or, as a fallback, [cfsolve](https://github.com/chris124567/cfsolve)).
+Any container can use it. It runs as its own
 compose project in `resolver/`, separate from maggrab.
 
 Start or update it from the `resolver` folder with `docker compose up -d --build`. Start it before
@@ -64,6 +65,20 @@ Run `resolver/verify-lockdown.sh` on Unraid to check all of this. It also runs o
 Not covered: the internet stays open on the allowed ports, because Cloudflare and download hosts can't
 be reliably allowlisted, and a kernel or Docker bug could allow an escape.
 
+## Turnstile solver
+
+Set in `resolver/.env`, then run `docker compose up -d link-resolver` in `resolver/`:
+
+- `TWOCAPTCHA_API_KEY`: with a key set, 2Captcha is used. About $0.0015 a solve, around 10 to 15
+  seconds. The lockdown needs no change, since it only uses `api.2captcha.com` on port 443.
+- `TURNSTILE_SOLVER`: `2captcha` or `cfsolve` to force one. Empty means 2Captcha when a key is set.
+- `TWOCAPTCHA_MIN_BALANCE`: default `0.5`. The 6-hourly self-test checks the balance instead of paying
+  for a solve, and fails below this amount. That sends the **downup solver broken** alert, so you know
+  to top up.
+
+cfsolve was archived by its author on 2026-12-22 and no longer solves current Turnstile builds. It's kept
+only as a fallback in case it's revived. 2Captcha doesn't solve hCaptcha, so it can't help with novafile.
+
 ## Daily cfsolve update
 
 `resolver/update-cfsolve.sh` runs daily at 11:00 Unraid time (User Scripts job `update_cfsolve`). If
@@ -78,11 +93,16 @@ result, unless **Solver auto-updates** is unticked in Settings.
 
 The real-link test can start downup's cooldown of about 60 minutes. Issues found in that hour wait for it.
 
+With cfsolve archived, this job finds no new commits and does nothing. It's left enabled in case
+upstream is revived.
+
 ## Roll back
 
 - Previous cfsolve: `docker tag link-resolver:rollback link-resolver:latest`, set `CFSOLVE_COMMIT` in
   `resolver/.env` to the old commit, then run `docker compose up -d --no-build link-resolver` in `resolver/`.
 - Turn off daily updates: disable `update_cfsolve` in User Scripts.
+- Back to cfsolve: set `TURNSTILE_SOLVER=cfsolve` in `resolver/.env` and run
+  `docker compose up -d link-resolver` in `resolver/`.
 - Turn off the resolver: remove `DOWNUP_RESOLVER_URL` from `.env` and recreate maggrab. It then uses
   novafile only.
 - Before this project existed: images `maggrab-maggrab:pre-link-resolver` and
