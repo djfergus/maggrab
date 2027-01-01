@@ -27,7 +27,7 @@ import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import sites as sites_package
-from common import ResolveError, solve_turnstile
+from common import SOLVER, ResolveError, solver_self_test
 
 PORT = int(os.environ.get("PORT", "8080"))
 SELF_TEST_INTERVAL = int(os.environ.get("SELF_TEST_INTERVAL_HOURS", "6")) * 3600
@@ -53,8 +53,8 @@ class Site:
     def run_self_test(self):
         config = self.module.SELF_TEST
         try:
-            solve_turnstile(config["page"], config["sitekey"])
-            self.self_test.update(ok=True, message="Turnstile solved")
+            message = solver_self_test(config["page"], config["sitekey"])
+            self.self_test.update(ok=True, message=message)
         except Exception as e:  # noqa: BLE001 - report any failure in /health
             self.self_test.update(ok=False, message=str(e)[:300])
         self.self_test["at"] = int(time.time())
@@ -191,5 +191,5 @@ if __name__ == "__main__":
     for site in SITES:
         if site.module.SELF_TEST:
             threading.Thread(target=site.self_test_loop, daemon=True).start()
-    log.info("link-resolver listening on %d, sites: %s", PORT, [s.name for s in SITES])
+    log.info("link-resolver listening on %d, solver: %s, sites: %s", PORT, SOLVER, [s.name for s in SITES])
     ThreadingHTTPServer(("0.0.0.0", PORT), Handler).serve_forever()
